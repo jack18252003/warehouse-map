@@ -1,15 +1,20 @@
 
 import hashlib
+import html
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
+
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
-from openpyxl.utils.cell import coordinate_from_string, column_index_from_string
+from openpyxl.utils.cell import (
+    coordinate_from_string,
+    column_index_from_string
+)
 from supabase import create_client
 
 
@@ -23,7 +28,12 @@ st.set_page_config(
     layout="wide"
 )
 
-MAP_CANDIDATES = ["地圖.xlsx", "地圖(1).xlsx"]
+BASE_DIR = Path(__file__).resolve().parent
+
+MAP_CANDIDATES = [
+    "地圖.xlsx",
+    "地圖(1).xlsx"
+]
 
 COLOR_PALETTE = [
     "#F4A261", "#2A9D8F", "#E76F51", "#457B9D",
@@ -38,7 +48,9 @@ def now_utc():
 
 def get_color(cargo_code):
     number = int(
-        hashlib.md5(cargo_code.encode("utf-8")).hexdigest(),
+        hashlib.md5(
+            cargo_code.encode("utf-8")
+        ).hexdigest(),
         16
     )
     return COLOR_PALETTE[number % len(COLOR_PALETTE)]
@@ -55,7 +67,9 @@ def get_supabase():
     key = st.secrets.get("SUPABASE_KEY", "").strip()
 
     if not url or not key:
-        st.error("找不到 Supabase 連線設定，請檢查 Streamlit Secrets。")
+        st.error(
+            "找不到 Supabase 連線設定，請檢查 Streamlit Secrets。"
+        )
         st.stop()
 
     return create_client(url, key)
@@ -65,6 +79,7 @@ sb = get_supabase()
 
 
 def get_rows(table):
+
     return (
         sb.table(table)
         .select("*")
@@ -77,49 +92,55 @@ def get_rows(table):
 # 3. 讀取 Excel 地圖
 # ============================================================
 
+@st.cache_resource
 def load_excel_map():
 
     selected_file = None
 
     for filename in MAP_CANDIDATES:
-        if Path(filename).exists():
-            selected_file = filename
+
+        file_path = BASE_DIR / filename
+
+        if file_path.exists():
+            selected_file = file_path
             break
 
-    if not selected_file:
-        st.error(
-            "找不到 Excel 地圖！請確認 GitHub Repository 根目錄"
-            "有上傳「地圖.xlsx」或「地圖(1).xlsx」。"
-        )
-        st.stop()
-
-    try:
-        workbook = load_workbook(
-            selected_file,
-            data_only=True
+    if selected_file is None:
+        raise FileNotFoundError(
+            "找不到 Excel 地圖，請確認 Repository 根目錄"
+            "有地圖.xlsx 或地圖(1).xlsx。"
         )
 
-        worksheet = (
-            workbook["工作表1"]
-            if "工作表1" in workbook.sheetnames
-            else workbook.active
-        )
+    workbook = load_workbook(
+        selected_file,
+        data_only=True
+    )
 
-        return selected_file, workbook, worksheet
+    worksheet = (
+        workbook["工作表1"]
+        if "工作表1" in workbook.sheetnames
+        else workbook.active
+    )
 
-    except Exception as exc:
-        st.error(f"讀取 Excel 失敗：{exc}")
-        st.stop()
+    return selected_file.name, workbook, worksheet
 
 
-MAP_FILE, WORKBOOK, WS = load_excel_map()
+try:
+
+    MAP_FILE, WORKBOOK, WS = load_excel_map()
+
+except Exception as exc:
+
+    st.error(f"讀取 Excel 地圖失敗：{exc}")
+    st.stop()
+
 
 MAX_ROW = WS.max_row
 MAX_COL = WS.max_column
 
 
 # ============================================================
-# 4. 讀取所有 Excel 儲位名稱
+# 4. 讀取 Excel 儲位名稱
 # ============================================================
 
 def read_excel_labels(ws):
@@ -145,7 +166,6 @@ LABEL_POSITIONS = read_excel_labels(WS)
 
 LABEL_CODES = sorted(LABEL_POSITIONS.keys())
 
-
 if not LABEL_CODES:
     st.error("Excel 中找不到儲位名稱，請檢查地圖檔案。")
     st.stop()
@@ -157,17 +177,15 @@ if not LABEL_CODES:
 
 def get_direction(label_code):
 
-    # 第一版測試規則：
-    # E 開頭向左，D 開頭向右。
-    # 後續依實際地圖測試結果調整。
-
     if label_code.startswith("E"):
         return -1
 
     if label_code.startswith("D"):
         return 1
 
-    raise ValueError("目前無法判斷此儲位的延伸方向。")
+    raise ValueError(
+        "目前系統尚未設定此儲位的延伸方向。"
+    )
 
 
 def get_target_cells(label_code, board_count):
@@ -371,14 +389,12 @@ def update_cargo(cargo, new_code, new_label, new_count):
         for item in old_rows
     ]
 
-    # 先刪除舊占用資料
     sb.table("cargo_occupancy").delete().eq(
         "cargo_id", cargo_id
     ).execute()
 
     try:
 
-        # 寫入新位置
         sb.table("cargo_occupancy").insert(
             [
                 {
@@ -390,7 +406,6 @@ def update_cargo(cargo, new_code, new_label, new_count):
             ]
         ).execute()
 
-        # 更新貨物資料
         sb.table("cargo").update(
             {
                 "cargo_code": new_code,
@@ -403,9 +418,14 @@ def update_cargo(cargo, new_code, new_label, new_count):
 
     except Exception:
 
-        # 更新失敗時嘗試還原原本占用格
         try:
+
+            sb.table("cargo_occupancy").delete().eq(
+                "cargo_id", cargo_id
+            ).execute()
+
             if old_cells:
+
                 sb.table("cargo_occupancy").insert(
                     [
                         {
@@ -416,8 +436,12 @@ def update_cargo(cargo, new_code, new_label, new_count):
                         for index, cell in enumerate(old_cells)
                     ]
                 ).execute()
+
         except Exception:
-            st.error("舊位置還原失敗，請檢查 Supabase 資料。")
+
+            st.error(
+                "原本位置還原失敗，請檢查 Supabase 資料。"
+            )
 
         raise
 
@@ -430,7 +454,6 @@ def delete_cargo(cargo):
 
     cargo_id = cargo["id"]
 
-    # 先刪除占用格，再刪除貨物
     sb.table("cargo_occupancy").delete().eq(
         "cargo_id", cargo_id
     ).execute()
@@ -466,12 +489,23 @@ def build_map_geometry():
     y_edges = [0.0]
 
     for col in range(1, MAX_COL + 1):
+
         width = max(1.0, get_column_width(col))
-        x_edges.append(x_edges[-1] + width)
+
+        x_edges.append(
+            x_edges[-1] + width
+        )
 
     for row in range(1, MAX_ROW + 1):
-        height = max(8.0, get_row_height(row) / 1.5)
-        y_edges.append(y_edges[-1] + height)
+
+        height = max(
+            8.0,
+            get_row_height(row) / 1.5
+        )
+
+        y_edges.append(
+            y_edges[-1] + height
+        )
 
     return x_edges, y_edges
 
@@ -480,10 +514,74 @@ X_EDGES, Y_EDGES = build_map_geometry()
 
 
 # ============================================================
-# 11. 繪製地圖
+# 11. SVG 地圖繪製
 # ============================================================
 
+def get_cell_fill(cell):
+
+    try:
+
+        fg = cell.fill.fgColor
+
+        if (
+            cell.fill.fill_type
+            and fg.type == "rgb"
+            and fg.rgb
+        ):
+            return "#" + fg.rgb[-6:]
+
+    except Exception:
+        pass
+
+    return "#FFFFFF"
+
+
+def get_cell_border(cell):
+
+    try:
+
+        if (
+            cell.border.left.style
+            or cell.border.right.style
+            or cell.border.top.style
+            or cell.border.bottom.style
+        ):
+            return "#777777"
+
+    except Exception:
+        pass
+
+    return "#D0D0D0"
+
+
+def svg_text(x, y, value, size=10, color="#222222",
+             angle=0, weight="normal"):
+
+    value = html.escape(str(value))
+
+    transform = ""
+
+    if angle:
+        transform = (
+            f' transform="rotate({angle} {x} {y})"'
+        )
+
+    return (
+        f'<text x="{x}" y="{y}" '
+        f'text-anchor="middle" '
+        f'dominant-baseline="middle" '
+        f'font-family="Arial, sans-serif" '
+        f'font-size="{size}" '
+        f'font-weight="{weight}" '
+        f'fill="{color}"'
+        f'{transform}>'
+        f'{value}</text>'
+    )
+
+
 def render_map():
+
+    # 每次畫圖只讀取一次資料庫
 
     cargos = get_all_cargo()
     occupancies = get_all_occupancy()
@@ -497,25 +595,38 @@ def render_map():
 
     for item in occupancies:
 
-        cargo = cargo_by_id.get(item.get("cargo_id"))
+        cargo = cargo_by_id.get(
+            item.get("cargo_id")
+        )
 
         if cargo:
             occupancy_map[item["cell_id"]] = cargo
 
-    fig = go.Figure()
+    width = X_EDGES[-1]
+    height = Y_EDGES[-1]
 
-    # 繪製原始 Excel 地圖
+    parts = []
+
+    parts.append(
+        f'<svg xmlns="http://www.w3.org/2000/svg" '
+        f'viewBox="0 0 {width} {height}" '
+        f'width="100%" height="100%" '
+        f'preserveAspectRatio="xMidYMid meet">'
+    )
+
+    parts.append(
+        '<rect width="100%" height="100%" fill="#FFFFFF"/>'
+    )
+
+    # --------------------------------------------------------
+    # A. 繪製 Excel 原始格線及底色
+    # --------------------------------------------------------
+
     for row in range(1, MAX_ROW + 1):
 
         for col in range(1, MAX_COL + 1):
 
             cell = WS.cell(row, col)
-
-            value = (
-                str(cell.value).strip()
-                if cell.value is not None
-                else ""
-            )
 
             x0 = X_EDGES[col - 1]
             x1 = X_EDGES[col]
@@ -523,63 +634,38 @@ def render_map():
             y0 = Y_EDGES[row - 1]
             y1 = Y_EDGES[row]
 
-            fill = "#FFFFFF"
+            fill = get_cell_fill(cell)
+            border = get_cell_border(cell)
 
-            try:
+            parts.append(
+                f'<rect x="{x0}" y="{y0}" '
+                f'width="{x1-x0}" height="{y1-y0}" '
+                f'fill="{fill}" '
+                f'stroke="{border}" '
+                f'stroke-width="0.6"/>'
+            )
 
-                fg = cell.fill.fgColor
-
-                if (
-                    cell.fill.fill_type
-                    and fg.type == "rgb"
-                    and fg.rgb
-                ):
-                    fill = "#" + fg.rgb[-6:]
-
-            except Exception:
-                pass
-
-            line_color = "#D0D0D0"
-
-            try:
-                if (
-                    cell.border.left.style
-                    or cell.border.right.style
-                    or cell.border.top.style
-                    or cell.border.bottom.style
-                ):
-                    line_color = "#777777"
-            except Exception:
-                pass
-
-            fig.add_shape(
-                type="rect",
-                x0=x0,
-                x1=x1,
-                y0=y0,
-                y1=y1,
-                line=dict(
-                    color=line_color,
-                    width=0.6
-                ),
-                fillcolor=fill,
-                layer="below"
+            value = (
+                str(cell.value).strip()
+                if cell.value is not None
+                else ""
             )
 
             if value and value != "走道":
 
-                fig.add_annotation(
-                    x=(x0 + x1) / 2,
-                    y=(y0 + y1) / 2,
-                    text=value,
-                    showarrow=False,
-                    font=dict(
-                        size=10,
-                        color="#222222"
+                parts.append(
+                    svg_text(
+                        (x0 + x1) / 2,
+                        (y0 + y1) / 2,
+                        value,
+                        size=10
                     )
                 )
 
-    # 保留 Excel 合併儲存格外觀
+    # --------------------------------------------------------
+    # B. 合併儲存格
+    # --------------------------------------------------------
+
     for merged in WS.merged_cells.ranges:
 
         min_col, min_row, max_col, max_row = merged.bounds
@@ -590,42 +676,41 @@ def render_map():
         y0 = Y_EDGES[min_row - 1]
         y1 = Y_EDGES[max_row]
 
-        fig.add_shape(
-            type="rect",
-            x0=x0,
-            x1=x1,
-            y0=y0,
-            y1=y1,
-            line=dict(
-                color="#AAB2BD",
-                width=1
-            ),
-            fillcolor="#E9ECEF",
-            layer="below"
+        parts.append(
+            f'<rect x="{x0}" y="{y0}" '
+            f'width="{x1-x0}" height="{y1-y0}" '
+            f'fill="#E9ECEF" '
+            f'stroke="#AAB2BD" '
+            f'stroke-width="1"/>'
         )
 
         merged_value = str(
             WS.cell(min_row, min_col).value or ""
-        )
+        ).strip()
 
-        if merged_value == "走道":
+        if merged_value:
 
-            fig.add_annotation(
-                x=(x0 + x1) / 2,
-                y=(y0 + y1) / 2,
-                text="走道",
-                showarrow=False,
-                textangle=-90,
-                font=dict(
+            angle = -90 if merged_value == "走道" else 0
+
+            parts.append(
+                svg_text(
+                    (x0 + x1) / 2,
+                    (y0 + y1) / 2,
+                    merged_value,
                     size=12,
-                    color="#555555"
+                    color="#555555",
+                    angle=angle
                 )
             )
 
-    # 將已登記貨物的格子上色
+    # --------------------------------------------------------
+    # C. 繪製已登記貨物
+    # --------------------------------------------------------
+
     for cell_id, cargo in occupancy_map.items():
 
         try:
+
             col_letter, row_number = coordinate_from_string(
                 cell_id
             )
@@ -651,63 +736,44 @@ def render_map():
 
         color = cargo.get("color") or "#F4A261"
 
-        fig.add_shape(
-            type="rect",
-            x0=x0 + 0.3,
-            x1=x1 - 0.3,
-            y0=y0 + 0.3,
-            y1=y1 - 0.3,
-            line=dict(
-                color="#333333",
-                width=1
-            ),
-            fillcolor=color,
-            opacity=0.88,
-            layer="above"
+        parts.append(
+            f'<rect x="{x0+0.3}" y="{y0+0.3}" '
+            f'width="{max(0, x1-x0-0.6)}" '
+            f'height="{max(0, y1-y0-0.6)}" '
+            f'fill="{color}" '
+            f'fill-opacity="0.88" '
+            f'stroke="#333333" '
+            f'stroke-width="1"/>'
         )
 
-        fig.add_annotation(
-            x=(x0 + x1) / 2,
-            y=(y0 + y1) / 2,
-            text=str(cargo.get("cargo_code", "")),
-            showarrow=False,
-            font=dict(
+        cargo_code = str(
+            cargo.get("cargo_code", "")
+        )
+
+        parts.append(
+            svg_text(
+                (x0 + x1) / 2,
+                (y0 + y1) / 2,
+                cargo_code,
                 size=9,
-                color="#111111"
+                color="#111111",
+                weight="bold"
             )
         )
 
-    fig.update_layout(
-        height=max(650, int(Y_EDGES[-1] * 7)),
-        margin=dict(
-            l=10,
-            r=10,
-            t=15,
-            b=10
-        ),
-        plot_bgcolor="white",
-        paper_bgcolor="white",
-        showlegend=False,
-        xaxis=dict(
-            visible=False,
-            range=[0, X_EDGES[-1]],
-            fixedrange=True,
-            scaleanchor="y"
-        ),
-        yaxis=dict(
-            visible=False,
-            range=[Y_EDGES[-1], 0],
-            fixedrange=True
-        )
+    parts.append("</svg>")
+
+    svg_content = "".join(parts)
+
+    component_height = min(
+        1300,
+        max(650, int(height * 1.5))
     )
 
-    st.plotly_chart(
-        fig,
-        use_container_width=True,
-        config={
-            "displayModeBar": True,
-            "scrollZoom": True
-        }
+    components.html(
+        svg_content,
+        height=component_height,
+        scrolling=True
     )
 
 
@@ -826,7 +892,6 @@ elif page == "貨物清單／管理":
     st.subheader("貨物清單")
 
     cargos = get_all_cargo()
-
     occupancies = get_all_occupancy()
 
     if not cargos:
@@ -835,14 +900,25 @@ elif page == "貨物清單／管理":
 
     else:
 
+        occupancy_by_cargo = {}
+
+        for item in occupancies:
+
+            cargo_id = item.get("cargo_id")
+
+            occupancy_by_cargo.setdefault(
+                cargo_id, []
+            ).append(item)
+
         display_data = []
 
         for cargo in cargos:
 
             cells = [
                 item["cell_id"]
-                for item in occupancies
-                if item.get("cargo_id") == cargo["id"]
+                for item in occupancy_by_cargo.get(
+                    cargo["id"], []
+                )
             ]
 
             cells = sorted(
@@ -867,6 +943,7 @@ elif page == "貨物清單／管理":
         )
 
         if keyword:
+
             df = df[
                 df["貨號"].astype(str).str.contains(
                     keyword,
@@ -918,7 +995,10 @@ elif page == "貨物清單／管理":
                 "板數",
                 min_value=1,
                 max_value=100,
-                value=max(1, int(cargo.get("cell_count", 1))),
+                value=max(
+                    1,
+                    int(cargo.get("cell_count", 1))
+                ),
                 step=1
             )
 
@@ -967,7 +1047,10 @@ elif page == "貨物清單／管理":
 
                     delete_cargo(cargo)
 
-                    st.success("貨物已刪除，地圖位置已釋放。")
+                    st.success(
+                        "貨物已刪除，地圖位置已釋放。"
+                    )
+
                     st.rerun()
 
                 except Exception as exc:
