@@ -47,13 +47,17 @@ def now_utc():
 
 
 def get_color(cargo_code):
+
     number = int(
         hashlib.md5(
             cargo_code.encode("utf-8")
         ).hexdigest(),
         16
     )
-    return COLOR_PALETTE[number % len(COLOR_PALETTE)]
+
+    return COLOR_PALETTE[
+        number % len(COLOR_PALETTE)
+    ]
 
 
 # ============================================================
@@ -67,9 +71,12 @@ def get_supabase():
     key = st.secrets.get("SUPABASE_KEY", "").strip()
 
     if not url or not key:
+
         st.error(
-            "找不到 Supabase 連線設定，請檢查 Streamlit Secrets。"
+            "找不到 Supabase 連線設定，"
+            "請檢查 Streamlit Secrets。"
         )
+
         st.stop()
 
     return create_client(url, key)
@@ -106,6 +113,7 @@ def load_excel_map():
             break
 
     if selected_file is None:
+
         raise FileNotFoundError(
             "找不到 Excel 地圖，請確認 Repository 根目錄"
             "有地圖.xlsx 或地圖(1).xlsx。"
@@ -155,8 +163,12 @@ def read_excel_labels(ws):
 
             if (
                 isinstance(value, str)
-                and re.fullmatch(r"[A-Z]\d{3}", value.strip())
+                and re.fullmatch(
+                    r"[A-Z]\d{3}",
+                    value.strip()
+                )
             ):
+
                 result[value.strip()] = cell.coordinate
 
     return result
@@ -166,8 +178,13 @@ LABEL_POSITIONS = read_excel_labels(WS)
 
 LABEL_CODES = sorted(LABEL_POSITIONS.keys())
 
+
 if not LABEL_CODES:
-    st.error("Excel 中找不到儲位名稱，請檢查地圖檔案。")
+
+    st.error(
+        "Excel 中找不到儲位名稱，請檢查地圖檔案。"
+    )
+
     st.stop()
 
 
@@ -176,6 +193,9 @@ if not LABEL_CODES:
 # ============================================================
 
 def get_direction(label_code):
+
+    # E 開頭：向左
+    # D 開頭：向右
 
     if label_code.startswith("E"):
         return -1
@@ -191,7 +211,10 @@ def get_direction(label_code):
 def get_target_cells(label_code, board_count):
 
     if label_code not in LABEL_POSITIONS:
-        raise ValueError("找不到指定的儲位名稱。")
+
+        raise ValueError(
+            "找不到指定的儲位名稱。"
+        )
 
     start_coordinate = LABEL_POSITIONS[label_code]
 
@@ -199,7 +222,9 @@ def get_target_cells(label_code, board_count):
         start_coordinate
     )
 
-    start_col = column_index_from_string(col_letter)
+    start_col = column_index_from_string(
+        col_letter
+    )
 
     direction = get_direction(label_code)
 
@@ -207,16 +232,24 @@ def get_target_cells(label_code, board_count):
 
     for index in range(int(board_count)):
 
-        col_number = start_col + direction * index
+        # 重要：
+        # 儲位標籤本身不占用格數。
+        # 第一板從標籤旁邊第一格開始。
+
+        col_number = (
+            start_col + direction * (index + 1)
+        )
 
         if col_number < 1 or col_number > MAX_COL:
+
             raise ValueError(
                 f"板數超出地圖範圍，"
                 f"第 {index + 1} 格已超出 Excel 地圖。"
             )
 
         coordinate = (
-            f"{get_column_letter(col_number)}{row_number}"
+            f"{get_column_letter(col_number)}"
+            f"{row_number}"
         )
 
         target_cells.append(coordinate)
@@ -229,10 +262,12 @@ def get_target_cells(label_code, board_count):
 # ============================================================
 
 def get_all_cargo():
+
     return get_rows("cargo")
 
 
 def get_all_occupancy():
+
     return get_rows("cargo_occupancy")
 
 
@@ -251,11 +286,16 @@ def get_occupied_cells(exclude_cargo_id=None):
 # 7. 新增貨物
 # ============================================================
 
-def add_cargo(cargo_code, label_code, board_count):
+def add_cargo(
+    cargo_code,
+    label_code,
+    board_count
+):
 
     cargo_code = cargo_code.strip()
 
     if not cargo_code:
+
         raise ValueError("請輸入貨號。")
 
     existing = get_all_cargo()
@@ -265,7 +305,10 @@ def add_cargo(cargo_code, label_code, board_count):
         == cargo_code.casefold()
         for item in existing
     ):
-        raise ValueError("這個貨號已經存在。")
+
+        raise ValueError(
+            "這個貨號已經存在。"
+        )
 
     target_cells = get_target_cells(
         label_code,
@@ -275,11 +318,13 @@ def add_cargo(cargo_code, label_code, board_count):
     occupied = get_occupied_cells()
 
     conflicts = [
-        cell for cell in target_cells
+        cell
+        for cell in target_cells
         if cell in occupied
     ]
 
     if conflicts:
+
         raise ValueError(
             "指定位置已有其他貨物占用："
             + ", ".join(conflicts)
@@ -302,7 +347,10 @@ def add_cargo(cargo_code, label_code, board_count):
     )
 
     if not inserted:
-        raise RuntimeError("新增貨物失敗。")
+
+        raise RuntimeError(
+            "新增貨物失敗。"
+        )
 
     cargo = inserted[0]
     cargo_id = cargo["id"]
@@ -337,23 +385,36 @@ def add_cargo(cargo_code, label_code, board_count):
 # 8. 修改貨物
 # ============================================================
 
-def update_cargo(cargo, new_code, new_label, new_count):
+def update_cargo(
+    cargo,
+    new_code,
+    new_label,
+    new_count
+):
 
     cargo_id = cargo["id"]
+
     new_code = new_code.strip()
 
     if not new_code:
-        raise ValueError("貨號不可空白。")
+
+        raise ValueError(
+            "貨號不可空白。"
+        )
 
     all_cargo = get_all_cargo()
 
     if any(
         item["id"] != cargo_id
-        and str(item.get("cargo_code", "")).casefold()
-        == new_code.casefold()
+        and str(
+            item.get("cargo_code", "")
+        ).casefold() == new_code.casefold()
         for item in all_cargo
     ):
-        raise ValueError("另一筆貨物已經使用這個貨號。")
+
+        raise ValueError(
+            "另一筆貨物已經使用這個貨號。"
+        )
 
     new_cells = get_target_cells(
         new_label,
@@ -362,10 +423,13 @@ def update_cargo(cargo, new_code, new_label, new_count):
 
     conflicts = (
         set(new_cells)
-        & get_occupied_cells(exclude_cargo_id=cargo_id)
+        & get_occupied_cells(
+            exclude_cargo_id=cargo_id
+        )
     )
 
     if conflicts:
+
         raise ValueError(
             "新位置已有其他貨物占用："
             + ", ".join(sorted(conflicts))
@@ -389,11 +453,15 @@ def update_cargo(cargo, new_code, new_label, new_count):
         for item in old_rows
     ]
 
+    # 刪除舊位置
+
     sb.table("cargo_occupancy").delete().eq(
         "cargo_id", cargo_id
     ).execute()
 
     try:
+
+        # 寫入新位置
 
         sb.table("cargo_occupancy").insert(
             [
@@ -406,6 +474,8 @@ def update_cargo(cargo, new_code, new_label, new_count):
             ]
         ).execute()
 
+        # 更新貨物資料
+
         sb.table("cargo").update(
             {
                 "cargo_code": new_code,
@@ -414,9 +484,13 @@ def update_cargo(cargo, new_code, new_label, new_count):
                 "color": get_color(new_code),
                 "updated_at": now_utc()
             }
-        ).eq("id", cargo_id).execute()
+        ).eq(
+            "id", cargo_id
+        ).execute()
 
     except Exception:
+
+        # 嘗試還原舊位置
 
         try:
 
@@ -440,7 +514,7 @@ def update_cargo(cargo, new_code, new_label, new_count):
         except Exception:
 
             st.error(
-                "原本位置還原失敗，請檢查 Supabase 資料。"
+                "舊位置還原失敗，請檢查 Supabase 資料。"
             )
 
         raise
@@ -473,14 +547,18 @@ def get_column_width(col):
 
     width = WS.column_dimensions[letter].width
 
-    return float(width if width else 8.43)
+    return float(
+        width if width else 8.43
+    )
 
 
 def get_row_height(row):
 
     height = WS.row_dimensions[row].height
 
-    return float(height if height else 20)
+    return float(
+        height if height else 20
+    )
 
 
 def build_map_geometry():
@@ -490,7 +568,10 @@ def build_map_geometry():
 
     for col in range(1, MAX_COL + 1):
 
-        width = max(1.0, get_column_width(col))
+        width = max(
+            1.0,
+            get_column_width(col)
+        )
 
         x_edges.append(
             x_edges[-1] + width
@@ -528,6 +609,7 @@ def get_cell_fill(cell):
             and fg.type == "rgb"
             and fg.rgb
         ):
+
             return "#" + fg.rgb[-6:]
 
     except Exception:
@@ -546,6 +628,7 @@ def get_cell_border(cell):
             or cell.border.top.style
             or cell.border.bottom.style
         ):
+
             return "#777777"
 
     except Exception:
@@ -554,16 +637,34 @@ def get_cell_border(cell):
     return "#D0D0D0"
 
 
-def svg_text(x, y, value, size=10, color="#222222",
-             angle=0, weight="normal"):
+def svg_text(
+    x,
+    y,
+    value,
+    size=3.5,
+    color="#222222",
+    angle=0,
+    weight="normal",
+    max_width=None
+):
 
     value = html.escape(str(value))
 
     transform = ""
 
     if angle:
+
         transform = (
             f' transform="rotate({angle} {x} {y})"'
+        )
+
+    text_length = ""
+
+    if max_width and max_width > 0:
+
+        text_length = (
+            f' textLength="{max_width}"'
+            f' lengthAdjust="spacingAndGlyphs"'
         )
 
     return (
@@ -574,6 +675,7 @@ def svg_text(x, y, value, size=10, color="#222222",
         f'font-size="{size}" '
         f'font-weight="{weight}" '
         f'fill="{color}"'
+        f'{text_length}'
         f'{transform}>'
         f'{value}</text>'
     )
@@ -581,7 +683,7 @@ def svg_text(x, y, value, size=10, color="#222222",
 
 def render_map():
 
-    # 每次畫圖只讀取一次資料庫
+    # 讀取資料庫
 
     cargos = get_all_cargo()
     occupancies = get_all_occupancy()
@@ -600,6 +702,7 @@ def render_map():
         )
 
         if cargo:
+
             occupancy_map[item["cell_id"]] = cargo
 
     width = X_EDGES[-1]
@@ -610,7 +713,7 @@ def render_map():
     parts.append(
         f'<svg xmlns="http://www.w3.org/2000/svg" '
         f'viewBox="0 0 {width} {height}" '
-        f'width="100%" height="100%" '
+        f'width="100%" height="auto" '
         f'preserveAspectRatio="xMidYMid meet">'
     )
 
@@ -619,7 +722,7 @@ def render_map():
     )
 
     # --------------------------------------------------------
-    # A. 繪製 Excel 原始格線及底色
+    # A. Excel 原始格線及底色
     # --------------------------------------------------------
 
     for row in range(1, MAX_ROW + 1):
@@ -634,12 +737,16 @@ def render_map():
             y0 = Y_EDGES[row - 1]
             y1 = Y_EDGES[row]
 
+            cell_width = x1 - x0
+            cell_height = y1 - y0
+
             fill = get_cell_fill(cell)
             border = get_cell_border(cell)
 
             parts.append(
                 f'<rect x="{x0}" y="{y0}" '
-                f'width="{x1-x0}" height="{y1-y0}" '
+                f'width="{cell_width}" '
+                f'height="{cell_height}" '
                 f'fill="{fill}" '
                 f'stroke="{border}" '
                 f'stroke-width="0.6"/>'
@@ -653,12 +760,26 @@ def render_map():
 
             if value and value != "走道":
 
+                # 依格子大小調整文字
+
+                font_size = min(
+                    4.0,
+                    cell_width * 0.30,
+                    cell_height * 0.42
+                )
+
+                font_size = max(
+                    2.2,
+                    font_size
+                )
+
                 parts.append(
                     svg_text(
                         (x0 + x1) / 2,
                         (y0 + y1) / 2,
                         value,
-                        size=10
+                        size=font_size,
+                        max_width=cell_width * 0.86
                     )
                 )
 
@@ -678,7 +799,8 @@ def render_map():
 
         parts.append(
             f'<rect x="{x0}" y="{y0}" '
-            f'width="{x1-x0}" height="{y1-y0}" '
+            f'width="{x1-x0}" '
+            f'height="{y1-y0}" '
             f'fill="#E9ECEF" '
             f'stroke="#AAB2BD" '
             f'stroke-width="1"/>'
@@ -690,21 +812,29 @@ def render_map():
 
         if merged_value:
 
-            angle = -90 if merged_value == "走道" else 0
+            angle = (
+                -90
+                if merged_value == "走道"
+                else 0
+            )
 
             parts.append(
                 svg_text(
                     (x0 + x1) / 2,
                     (y0 + y1) / 2,
                     merged_value,
-                    size=12,
+                    size=3.8,
                     color="#555555",
-                    angle=angle
+                    angle=angle,
+                    max_width=min(
+                        (x1 - x0) * 0.85,
+                        (y1 - y0) * 0.85
+                    )
                 )
             )
 
     # --------------------------------------------------------
-    # C. 繪製已登記貨物
+    # C. 已登記貨物
     # --------------------------------------------------------
 
     for cell_id, cargo in occupancy_map.items():
@@ -723,6 +853,7 @@ def render_map():
                 1 <= row_number <= MAX_ROW
                 and 1 <= col_number <= MAX_COL
             ):
+
                 continue
 
             x0 = X_EDGES[col_number - 1]
@@ -732,14 +863,18 @@ def render_map():
             y1 = Y_EDGES[row_number]
 
         except Exception:
+
             continue
+
+        cell_width = x1 - x0
+        cell_height = y1 - y0
 
         color = cargo.get("color") or "#F4A261"
 
         parts.append(
             f'<rect x="{x0+0.3}" y="{y0+0.3}" '
-            f'width="{max(0, x1-x0-0.6)}" '
-            f'height="{max(0, y1-y0-0.6)}" '
+            f'width="{max(0, cell_width-0.6)}" '
+            f'height="{max(0, cell_height-0.6)}" '
             f'fill="{color}" '
             f'fill-opacity="0.88" '
             f'stroke="#333333" '
@@ -750,14 +885,28 @@ def render_map():
             cargo.get("cargo_code", "")
         )
 
+        # 貨號字體依格子大小自動縮放
+
+        cargo_font_size = min(
+            3.4,
+            cell_width * 0.25,
+            cell_height * 0.36
+        )
+
+        cargo_font_size = max(
+            2.0,
+            cargo_font_size
+        )
+
         parts.append(
             svg_text(
                 (x0 + x1) / 2,
                 (y0 + y1) / 2,
                 cargo_code,
-                size=9,
+                size=cargo_font_size,
                 color="#111111",
-                weight="bold"
+                weight="bold",
+                max_width=cell_width * 0.88
             )
         )
 
@@ -765,13 +914,68 @@ def render_map():
 
     svg_content = "".join(parts)
 
+    # --------------------------------------------------------
+    # D. 顯示地圖
+    # --------------------------------------------------------
+
+    # 以較大的顯示寬度計算地圖高度。
+    # SVG 會依照容器寬度等比例縮放。
+
+    display_width = 1600
+
+    display_height = int(
+        display_width * height / width
+    )
+
+    display_height = max(
+        700,
+        display_height
+    )
+
+    html_content = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+    <meta charset="UTF-8">
+    <style>
+        html, body {{
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            background: white;
+            overflow-x: auto;
+        }}
+
+        .map-container {{
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: auto;
+            background: white;
+        }}
+
+        .map-container svg {{
+            display: block;
+            width: 100%;
+            height: auto;
+            min-width: 1000px;
+        }}
+    </style>
+    </head>
+    <body>
+        <div class="map-container">
+            {svg_content}
+        </div>
+    </body>
+    </html>
+    """
+
     component_height = min(
-        1300,
-        max(650, int(height * 1.5))
+        1800,
+        max(750, display_height + 30)
     )
 
     components.html(
-        svg_content,
+        html_content,
         height=component_height,
         scrolling=True
     )
@@ -823,7 +1027,8 @@ elif page == "新增貨物":
 
     st.info(
         "1 板代表地圖上的 1 格。"
-        "請選擇貨物實際起始的儲位名稱。"
+        "儲位名稱本身不占用板數，"
+        "從儲位旁邊第一格開始計算。"
     )
 
     with st.form("add_cargo_form"):
@@ -853,7 +1058,7 @@ elif page == "新增貨物":
         )
 
         st.caption(
-            f"目前系統判定此儲位從起點開始：{direction}延伸"
+            f"此儲位從標籤旁邊開始：{direction}延伸"
         )
 
         submitted = st.form_submit_button(
@@ -880,7 +1085,9 @@ elif page == "新增貨物":
 
         except Exception as exc:
 
-            st.error(f"新增失敗：{exc}")
+            st.error(
+                f"新增失敗：{exc}"
+            )
 
 
 # ============================================================
@@ -896,7 +1103,9 @@ elif page == "貨物清單／管理":
 
     if not cargos:
 
-        st.info("目前尚未登記貨物。")
+        st.info(
+            "目前尚未登記貨物。"
+        )
 
     else:
 
@@ -907,7 +1116,8 @@ elif page == "貨物清單／管理":
             cargo_id = item.get("cargo_id")
 
             occupancy_by_cargo.setdefault(
-                cargo_id, []
+                cargo_id,
+                []
             ).append(item)
 
         display_data = []
@@ -917,14 +1127,20 @@ elif page == "貨物清單／管理":
             cells = [
                 item["cell_id"]
                 for item in occupancy_by_cargo.get(
-                    cargo["id"], []
+                    cargo["id"],
+                    []
                 )
             ]
 
             cells = sorted(
                 cells,
                 key=lambda item: (
-                    int(re.search(r"\d+", item).group()),
+                    int(
+                        re.search(
+                            r"\d+",
+                            item
+                        ).group()
+                    ),
                     item
                 )
             )
@@ -963,7 +1179,10 @@ elif page == "貨物清單／管理":
         st.subheader("修改或刪除貨物")
 
         options = {
-            f"{item.get('cargo_code')}（{item.get('start_label')}）": item
+            (
+                f"{item.get('cargo_code')}"
+                f"（{item.get('start_label')}）"
+            ): item
             for item in cargos
         }
 
@@ -985,7 +1204,9 @@ elif page == "貨物清單／管理":
                 "起始儲位",
                 LABEL_CODES,
                 index=(
-                    LABEL_CODES.index(cargo["start_label"])
+                    LABEL_CODES.index(
+                        cargo["start_label"]
+                    )
                     if cargo.get("start_label") in LABEL_CODES
                     else 0
                 )
@@ -997,7 +1218,12 @@ elif page == "貨物清單／管理":
                 max_value=100,
                 value=max(
                     1,
-                    int(cargo.get("cell_count", 1))
+                    int(
+                        cargo.get(
+                            "cell_count",
+                            1
+                        )
+                    )
                 ),
                 step=1
             )
@@ -1018,12 +1244,17 @@ elif page == "貨物清單／管理":
                     int(new_count)
                 )
 
-                st.success("貨物資料已更新。")
+                st.success(
+                    "貨物資料已更新。"
+                )
+
                 st.rerun()
 
             except Exception as exc:
 
-                st.error(f"修改失敗：{exc}")
+                st.error(
+                    f"修改失敗：{exc}"
+                )
 
         st.divider()
 
@@ -1055,7 +1286,9 @@ elif page == "貨物清單／管理":
 
                 except Exception as exc:
 
-                    st.error(f"刪除失敗：{exc}")
+                    st.error(
+                        f"刪除失敗：{exc}"
+                    )
 
 
 # ============================================================
@@ -1065,7 +1298,8 @@ elif page == "貨物清單／管理":
 st.divider()
 
 st.caption(
-    f"目前地圖：{MAP_FILE}｜{MAX_ROW} 列 × {MAX_COL} 欄"
+    f"目前地圖：{MAP_FILE}｜"
+    f"{MAX_ROW} 列 × {MAX_COL} 欄"
 )
 
 st.caption(
