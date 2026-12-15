@@ -1,0 +1,104 @@
+
+{
+  "map_file_candidates": [
+    "地圖.xlsx",
+    "地圖(1).xlsx"
+  ],
+  "worksheet_name": "工作表1",
+  "map_display": {
+    "preserve_excel_layout": true,
+    "preserve_row_heights": true,
+    "preserve_column_widths": true,
+    "preserve_merged_cells": true,
+    "preserve_blank_areas": true
+  },
+  "storage_rules": {
+    "one_dimensional": true,
+    "allow_cross_aisle": true,
+    "aisle_is_not_storage_grid": true,
+    "same_cargo_same_color": true,
+    "prevent_overlapping": true
+  },
+  "labels": [
+    {
+      "label": "E048",
+      "direction": "pending"
+    },
+    {
+      "label": "E033",
+      "direction": "pending"
+    },
+    {
+      "label": "E016",
+      "direction": "pending"
+    },
+    {
+      "label": "E001",
+      "direction": "pending"
+    },
+    {
+      "label": "D103",
+      "direction": "pending"
+    },
+    {
+      "label": "D118",
+      "direction": "pending"
+    },
+    {
+      "label": "D102",
+      "direction": "pending"
+    },
+    {
+      "label": "D087",
+      "direction": "pending"
+    },
+    {
+      "label": "D071",
+      "direction": "pending"
+    },
+    {
+      "label": "D086",
+      "direction": "pending"
+    },
+    {
+      "label": "D070",
+      "direction": "pending"
+    },
+    {
+      "label": "D055",
+      "direction": "pending"
+    },
+    {
+      "label": "D039",
+      "direction": "pending"
+    },
+    {
+      "label": "D054",
+      "direction": "pending"
+    },
+    {
+      "label": "D038",
+      "direction": "pending"
+    },
+    {
+      "label": "D023",
+      "direction": "pending"
+    },
+    {
+      "label": "D007",
+      "direction": "pending"
+    },
+    {
+      "label": "D022",
+      "direction": "pending"
+    },
+    {
+      "label": "D005",
+      "direction": "pending"
+    },
+    {
+      "label": "D006",
+      "direction": "pending"
+    }
+  ]
+}
