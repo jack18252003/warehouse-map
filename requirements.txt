@@ -1,5 +1,6 @@
 
 streamlit
-openpyxl
 plotly
+openpyxl
 pandas
+supabase
